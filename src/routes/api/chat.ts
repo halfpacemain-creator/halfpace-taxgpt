@@ -202,6 +202,7 @@ export const Route = createFileRoute("/api/chat")({
                 system,
                 messages: modelMessages,
                 tools: c.tools,
+                providerOptions: c.providerOptions as never,
                 maxOutputTokens: AI_CONFIG.maxOutputTokens,
                 maxRetries: 0,
                 abortSignal: request.signal,

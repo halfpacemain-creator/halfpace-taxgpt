@@ -14,7 +14,13 @@ import { AI_CONFIG } from "./ai-config";
 export type SimpleMessage = { role: "system" | "user" | "assistant"; content: string };
 
 export type Candidate =
-  | { kind: "sdk"; label: string; model: LanguageModel; tools?: ToolSet }
+  | {
+      kind: "sdk";
+      label: string;
+      model: LanguageModel;
+      tools?: ToolSet;
+      providerOptions?: Record<string, Record<string, unknown>>;
+    }
   | { kind: "text"; label: string; run: (messages: SimpleMessage[], signal?: AbortSignal) => Promise<string> };
 
 type WorkersAiBinding = {
@@ -92,7 +98,11 @@ export function buildCandidates(): Candidate[] {
           tools: { google_search: google.tools.googleSearch({}) } as ToolSet,
         });
       }
-      list.push({ kind: "sdk", label: `gemini:${m}`, model: google(m) });
+      // Gemini 3.x thinks for a long time by default (15s+); keep it short for a chat.
+      const providerOptions = /^gemini-3/.test(m)
+        ? { google: { thinkingConfig: { thinkingLevel: "low" } } }
+        : undefined;
+      list.push({ kind: "sdk", label: `gemini:${m}`, model: google(m), providerOptions });
     });
   }
 
