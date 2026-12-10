@@ -10,7 +10,7 @@
  * All of these can be overridden with Worker variables without a code change.
  */
 export const AI_CONFIG = {
-  geminiModels: ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+  geminiModels: ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"],
   groqModel: "llama-3.3-70b-versatile",
   workersAiModel: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   maxOutputTokens: 2048,
