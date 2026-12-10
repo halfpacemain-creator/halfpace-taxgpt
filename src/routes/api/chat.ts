@@ -138,7 +138,9 @@ export const Route = createFileRoute("/api/chat")({
           return new Response(sentinelFor("generic"), { status: 400 });
         }
 
-        const candidates = buildCandidates();
+        // Diagnostics: with x-taxgpt-debug: 1, x-taxgpt-only: <prefix> tests one service (e.g. "workers-ai").
+        const only = request.headers.get("x-taxgpt-debug") === "1" ? request.headers.get("x-taxgpt-only") : null;
+        const candidates = buildCandidates().filter((c) => !only || c.label.startsWith(only));
         if (candidates.length === 0) {
           logServerError("no-provider", new Error("No AI provider configured (GEMINI_API_KEY / GROQ_API_KEY / AI binding)"));
           return new Response(sentinelFor("generic"), { status: 500 });
@@ -146,7 +148,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const lastUser = [...messages].reverse().find((m) => m.role === "user");
         const system = buildSystemPrompt(lastUser ? textOf(lastUser) : "");
-        const cacheKey = await cacheKeyFor(messages, new URL(request.url).origin);
+        const cacheKey = only ? undefined : await cacheKeyFor(messages, new URL(request.url).origin);
         // Diagnostics only when the caller asks for them (never shown in the app).
         const debug = request.headers.get("x-taxgpt-debug") === "1";
         const dbg: string[] = [];
