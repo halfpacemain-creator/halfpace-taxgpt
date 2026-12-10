@@ -81,7 +81,8 @@ export function buildCandidates(): Candidate[] {
     const models = env("GEMINI_MODELS")?.split(",").map((s) => s.trim()).filter(Boolean) ?? [
       ...AI_CONFIG.geminiModels,
     ];
-    const search = env("GEMINI_SEARCH") !== "off";
+    // Google Search grounding is not in Gemini's free tier (quota 0), so it is off unless GEMINI_SEARCH=on.
+    const search = env("GEMINI_SEARCH") === "on";
     models.forEach((m, i) => {
       if (i === 0 && search) {
         list.push({

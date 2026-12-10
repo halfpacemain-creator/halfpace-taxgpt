@@ -95,7 +95,8 @@ async function writeCache(key: Request | undefined, text: string): Promise<strin
         },
       }),
     );
-    return "cache:put-ok";
+    const back = await cache.match(key);
+    return back ? "cache:put-ok readback=hit" : "cache:put-ok readback=miss";
   } catch (err) {
     logServerError("cache-put", err);
     return `cache:put-error ${String((err as Error)?.message ?? err).slice(0, 150)}`;
