@@ -80,9 +80,11 @@ async function readCache(key: Request | undefined): Promise<string | undefined> 
   }
 }
 
-async function writeCache(key: Request | undefined, text: string) {
+async function writeCache(key: Request | undefined, text: string): Promise<string> {
   const cache = edgeCache();
-  if (!key || !cache || text.length < 40) return;
+  if (!key) return "cache:skip-no-key";
+  if (!cache) return "cache:skip-no-caches";
+  if (text.length < 40) return "cache:skip-short";
   try {
     await cache.put(
       key,
@@ -93,9 +95,16 @@ async function writeCache(key: Request | undefined, text: string) {
         },
       }),
     );
+    return "cache:put-ok";
   } catch (err) {
     logServerError("cache-put", err);
+    return `cache:put-error ${String((err as Error)?.message ?? err).slice(0, 150)}`;
   }
+}
+
+function errText(err: unknown): string {
+  const e = err as { status?: number; statusCode?: number; message?: string };
+  return `${e?.status ?? e?.statusCode ?? ""} ${String(e?.message ?? err)}`.trim().slice(0, 300);
 }
 
 function writeWholeText(writer: UIMessageStreamWriter, text: string, provider: string) {
@@ -137,6 +146,9 @@ export const Route = createFileRoute("/api/chat")({
         const lastUser = [...messages].reverse().find((m) => m.role === "user");
         const system = buildSystemPrompt(lastUser ? textOf(lastUser) : "");
         const cacheKey = await cacheKeyFor(messages, new URL(request.url).origin);
+        // Diagnostics only when the caller asks for them (never shown in the app).
+        const debug = request.headers.get("x-taxgpt-debug") === "1";
+        const dbg: string[] = [];
 
         const stream = createUIMessageStream({
           originalMessages: messages,
@@ -145,9 +157,14 @@ export const Route = createFileRoute("/api/chat")({
             return sentinelFor(classifyProviderError(err));
           },
           execute: async ({ writer }) => {
+            const flush = () => {
+              if (debug) writer.write({ type: "message-metadata", messageMetadata: { debug: dbg } });
+            };
             const cached = await readCache(cacheKey);
+            dbg.push(cached ? "cache:hit" : `cache:miss key=${cacheKey ? "yes" : "no"} caches=${edgeCache() ? "yes" : "no"}`);
             if (cached) {
               writeWholeText(writer, cached, "cache");
+              flush();
               return;
             }
 
@@ -161,10 +178,12 @@ export const Route = createFileRoute("/api/chat")({
                 try {
                   const text = await c.run(toSimpleMessages(system, messages), request.signal);
                   writeWholeText(writer, text, c.label);
-                  await writeCache(cacheKey, text);
+                  dbg.push(await writeCache(cacheKey, text));
                   console.log(`[chat-api] answered by ${c.label}`);
+                  flush();
                   return;
                 } catch (err) {
+                  dbg.push(`${c.label} failed: ${errText(err)}`);
                   lastKind = classifyProviderError(err);
                   logServerError(`provider-failed ${c.label}`, err);
                   continue;
@@ -211,6 +230,7 @@ export const Route = createFileRoute("/api/chat")({
               if (!started) {
                 reader.cancel().catch(() => {});
                 lastKind = providerError ? classifyProviderError(providerError) : lastKind;
+                dbg.push(`${c.label} failed: ${providerError ? errText(providerError) : failed ? "stream error" : "empty answer"}`);
                 logServerError(
                   `provider-failed ${c.label}`,
                   providerError ?? new Error(failed ? "stream error" : "empty answer"),
@@ -240,12 +260,14 @@ export const Route = createFileRoute("/api/chat")({
                 if (value.type === "text-delta") text += value.delta;
                 writer.write(value);
               }
-              if (!midStreamError) await writeCache(cacheKey, text);
+              if (!midStreamError) dbg.push(await writeCache(cacheKey, text));
               console.log(`[chat-api] answered by ${c.label}`);
+              flush();
               return;
             }
 
             // Every free service failed.
+            flush();
             writer.write({ type: "error", errorText: sentinelFor(lastKind) });
           },
         });
