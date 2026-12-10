@@ -6,11 +6,12 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
-// Netlify preset is auto-selected when building on Netlify (via NITRO_PRESET=netlify
-// which Netlify sets, or via the netlify.toml build env). We also set it explicitly
-// here so `npm run build` outside Lovable always produces a Netlify-ready bundle.
+// Hosted on Cloudflare Workers at https://taxgpt.halfpace.in (moved from Netlify, Dec 2026).
+// Cloudflare Workers Builds runs `npm run build` then `npx wrangler deploy` on every push to main.
+// The build writes .output/server/wrangler.json; wrangler deploy finds it automatically.
+// Secret needed in Cloudflare (Worker "halfpace-taxgpt" → Settings → Variables and secrets): GEMINI_API_KEY.
 const isLovableBuild = !!process.env.LOVABLE_BUILD;
-const nitroPreset = process.env.NITRO_PRESET || "netlify";
+const nitroPreset = process.env.NITRO_PRESET || "cloudflare_module";
 
 export default defineConfig({
   tanstackStart: {
@@ -20,5 +21,18 @@ export default defineConfig({
     ? undefined
     : {
         preset: nitroPreset,
+        cloudflare: {
+          deployConfig: true,
+          nodeCompat: true,
+          wrangler: {
+            name: "halfpace-taxgpt",
+            // Keeps GEMINI_API_KEY and any dashboard variables across deploys.
+            keep_vars: true,
+            workers_dev: true,
+            // Creates the DNS record and certificate for the subdomain on first deploy.
+            routes: [{ pattern: "taxgpt.halfpace.in", custom_domain: true }],
+            observability: { enabled: true },
+          },
+        },
       },
 });
