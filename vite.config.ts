@@ -32,6 +32,8 @@ export default defineConfig({
             // Creates the DNS record and certificate for the subdomain on first deploy.
             routes: [{ pattern: "taxgpt.halfpace.in", custom_domain: true }],
             observability: { enabled: true },
+            // Cloudflare Workers AI: last free fallback when Gemini (and Groq) are unavailable.
+            ai: { binding: "AI" },
           },
         },
       },

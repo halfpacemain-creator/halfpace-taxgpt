@@ -1,9 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  streamText,
+  type UIMessage,
+  type UIMessageChunk,
+  type UIMessageStreamWriter,
+} from "ai";
 
 import { AI_CONFIG } from "@/lib/ai-config";
-import { createGoogleProvider } from "@/lib/ai-gateway.server";
-import { classifyProviderError, sentinelFor } from "@/lib/error-messages";
+import { buildCandidates, type SimpleMessage } from "@/lib/ai-providers.server";
+import { classifyProviderError, sentinelFor, type ErrorKind } from "@/lib/error-messages";
 import { buildSystemPrompt } from "@/lib/system-prompt";
 
 type ChatRequestBody = { messages?: unknown };
@@ -19,6 +27,90 @@ function logServerError(context: string, err: unknown) {
   });
 }
 
+function textOf(m: UIMessage): string {
+  return (m.parts ?? [])
+    .filter((p) => p.type === "text")
+    .map((p) => (p as { text: string }).text)
+    .join(" ")
+    .trim();
+}
+
+function toSimpleMessages(system: string, messages: UIMessage[]): SimpleMessage[] {
+  const out: SimpleMessage[] = [{ role: "system", content: system }];
+  // Keep the last few turns: the free fallback services have small token limits.
+  for (const m of messages.slice(-8)) {
+    if (m.role !== "user" && m.role !== "assistant") continue;
+    const content = textOf(m);
+    if (content) out.push({ role: m.role, content });
+  }
+  return out;
+}
+
+/* ---------- Answer cache for first questions (suggestion chips etc.) ---------- */
+
+type CacheLike = {
+  match: (key: Request) => Promise<Response | undefined>;
+  put: (key: Request, res: Response) => Promise<void>;
+};
+
+function edgeCache(): CacheLike | undefined {
+  const c = (globalThis as { caches?: { default?: CacheLike } }).caches;
+  return c?.default;
+}
+
+async function cacheKeyFor(messages: UIMessage[]): Promise<Request | undefined> {
+  if (messages.length !== 1 || messages[0].role !== "user") return undefined;
+  const parts = messages[0].parts ?? [];
+  if (parts.some((p) => p.type !== "text")) return undefined; // attachments: never cache
+  const q = textOf(messages[0]).toLowerCase().replace(/\s+/g, " ").replace(/[?!.。]+$/g, "").trim();
+  if (!q || q.length > 500) return undefined;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(q));
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return new Request(`https://taxgpt-cache.halfpace.in/v/${AI_CONFIG.knowledgeVersion}/${hex}`);
+}
+
+async function readCache(key: Request | undefined): Promise<string | undefined> {
+  const cache = edgeCache();
+  if (!key || !cache) return undefined;
+  try {
+    const hit = await cache.match(key);
+    return hit ? await hit.text() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeCache(key: Request | undefined, text: string) {
+  const cache = edgeCache();
+  if (!key || !cache || text.length < 40) return;
+  try {
+    await cache.put(
+      key,
+      new Response(text, {
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "cache-control": `public, max-age=${AI_CONFIG.cacheTtlSeconds}`,
+        },
+      }),
+    );
+  } catch (err) {
+    logServerError("cache-put", err);
+  }
+}
+
+function writeWholeText(writer: UIMessageStreamWriter, text: string) {
+  const id = crypto.randomUUID();
+  writer.write({ type: "start" });
+  writer.write({ type: "start-step" });
+  writer.write({ type: "text-start", id });
+  writer.write({ type: "text-delta", id, delta: text });
+  writer.write({ type: "text-end", id });
+  writer.write({ type: "finish-step" });
+  writer.write({ type: "finish" });
+}
+
+/* ---------------------------------- Route ---------------------------------- */
+
 export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
@@ -31,47 +123,133 @@ export const Route = createFileRoute("/api/chat")({
           return new Response(sentinelFor("generic"), { status: 400 });
         }
 
-        const messages = body.messages;
-        if (!Array.isArray(messages)) {
+        const messages = body.messages as UIMessage[] | undefined;
+        if (!Array.isArray(messages) || messages.length === 0) {
           return new Response(sentinelFor("generic"), { status: 400 });
         }
 
-        const key = process.env.GEMINI_API_KEY;
-        if (!key) {
-          logServerError("missing-api-key", new Error("GEMINI_API_KEY not set"));
+        const candidates = buildCandidates();
+        if (candidates.length === 0) {
+          logServerError("no-provider", new Error("No AI provider configured (GEMINI_API_KEY / GROQ_API_KEY / AI binding)"));
           return new Response(sentinelFor("generic"), { status: 500 });
         }
 
-        try {
-          const gateway = createGoogleProvider(key);
-          const lastUser = [...(messages as UIMessage[])]
-            .reverse()
-            .find((m) => m.role === "user");
-          const lastUserText =
-            lastUser?.parts
-              ?.filter((p) => p.type === "text")
-              .map((p) => (p as { text: string }).text)
-              .join(" ") ?? "";
-          const result = streamText({
-            model: gateway(AI_CONFIG.model),
-            system: buildSystemPrompt(lastUserText),
-            messages: await convertToModelMessages(messages as UIMessage[]),
-            abortSignal: request.signal,
-          });
+        const lastUser = [...messages].reverse().find((m) => m.role === "user");
+        const system = buildSystemPrompt(lastUser ? textOf(lastUser) : "");
+        const cacheKey = await cacheKeyFor(messages);
 
-          return result.toUIMessageStreamResponse({
-            originalMessages: messages as UIMessage[],
-            onError: (err) => {
-              logServerError("stream-error", err);
-              return sentinelFor(classifyProviderError(err));
-            },
-          });
-        } catch (err) {
-          logServerError("handler-error", err);
-          return new Response(sentinelFor(classifyProviderError(err)), {
-            status: 500,
-          });
-        }
+        const stream = createUIMessageStream({
+          originalMessages: messages,
+          onError: (err) => {
+            logServerError("stream-error", err);
+            return sentinelFor(classifyProviderError(err));
+          },
+          execute: async ({ writer }) => {
+            const cached = await readCache(cacheKey);
+            if (cached) {
+              writeWholeText(writer, cached);
+              return;
+            }
+
+            let lastKind: ErrorKind = "generic";
+            let modelMessages: Awaited<ReturnType<typeof convertToModelMessages>> | undefined;
+
+            for (const c of candidates) {
+              if (request.signal.aborted) return;
+
+              if (c.kind === "text") {
+                try {
+                  const text = await c.run(toSimpleMessages(system, messages), request.signal);
+                  writeWholeText(writer, text);
+                  await writeCache(cacheKey, text);
+                  console.log(`[chat-api] answered by ${c.label}`);
+                  return;
+                } catch (err) {
+                  lastKind = classifyProviderError(err);
+                  logServerError(`provider-failed ${c.label}`, err);
+                  continue;
+                }
+              }
+
+              // AI SDK (Gemini): stream, but only commit once real text arrives,
+              // so a quota error moves on to the next service invisibly.
+              modelMessages ??= await convertToModelMessages(messages);
+              let providerError: unknown;
+              const result = streamText({
+                model: c.model,
+                system,
+                messages: modelMessages,
+                tools: c.tools,
+                maxOutputTokens: AI_CONFIG.maxOutputTokens,
+                maxRetries: 0,
+                abortSignal: request.signal,
+                onError: ({ error }) => {
+                  providerError = error;
+                },
+              });
+              const reader = result
+                .toUIMessageStream({ onError: () => "__provider_error__" })
+                .getReader();
+
+              const buffered: UIMessageChunk[] = [];
+              let started = false;
+              let failed = false;
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value.type === "error") {
+                  failed = true;
+                  break;
+                }
+                buffered.push(value);
+                if (value.type === "text-delta" && value.delta.trim()) {
+                  started = true;
+                  break;
+                }
+              }
+
+              if (!started) {
+                reader.cancel().catch(() => {});
+                lastKind = providerError ? classifyProviderError(providerError) : lastKind;
+                logServerError(
+                  `provider-failed ${c.label}`,
+                  providerError ?? new Error(failed ? "stream error" : "empty answer"),
+                );
+                continue;
+              }
+
+              let text = "";
+              let midStreamError = false;
+              for (const chunk of buffered) {
+                if (chunk.type === "text-delta") text += chunk.delta;
+                writer.write(chunk);
+              }
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value.type === "error") {
+                  midStreamError = true;
+                  logServerError(`mid-stream ${c.label}`, providerError ?? new Error(value.errorText));
+                  writer.write({
+                    type: "error",
+                    errorText: sentinelFor(providerError ? classifyProviderError(providerError) : "generic"),
+                  });
+                  break;
+                }
+                if (value.type === "text-delta") text += value.delta;
+                writer.write(value);
+              }
+              if (!midStreamError) await writeCache(cacheKey, text);
+              console.log(`[chat-api] answered by ${c.label}`);
+              return;
+            }
+
+            // Every free service failed.
+            writer.write({ type: "error", errorText: sentinelFor(lastKind) });
+          },
+        });
+
+        return createUIMessageStreamResponse({ stream });
       },
     },
   },
