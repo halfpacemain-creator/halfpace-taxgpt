@@ -58,7 +58,7 @@ function edgeCache(): CacheLike | undefined {
   return c?.default;
 }
 
-async function cacheKeyFor(messages: UIMessage[]): Promise<Request | undefined> {
+async function cacheKeyFor(messages: UIMessage[], origin: string): Promise<Request | undefined> {
   if (messages.length !== 1 || messages[0].role !== "user") return undefined;
   const parts = messages[0].parts ?? [];
   if (parts.some((p) => p.type !== "text")) return undefined; // attachments: never cache
@@ -66,7 +66,7 @@ async function cacheKeyFor(messages: UIMessage[]): Promise<Request | undefined> 
   if (!q || q.length > 500) return undefined;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(q));
   const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-  return new Request(`https://taxgpt-cache.halfpace.in/v/${AI_CONFIG.knowledgeVersion}/${hex}`);
+  return new Request(`${origin}/__answer-cache/${AI_CONFIG.knowledgeVersion}/${hex}`);
 }
 
 async function readCache(key: Request | undefined): Promise<string | undefined> {
@@ -98,9 +98,9 @@ async function writeCache(key: Request | undefined, text: string) {
   }
 }
 
-function writeWholeText(writer: UIMessageStreamWriter, text: string) {
+function writeWholeText(writer: UIMessageStreamWriter, text: string, provider: string) {
   const id = crypto.randomUUID();
-  writer.write({ type: "start" });
+  writer.write({ type: "start", messageMetadata: { provider } });
   writer.write({ type: "start-step" });
   writer.write({ type: "text-start", id });
   writer.write({ type: "text-delta", id, delta: text });
@@ -136,7 +136,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const lastUser = [...messages].reverse().find((m) => m.role === "user");
         const system = buildSystemPrompt(lastUser ? textOf(lastUser) : "");
-        const cacheKey = await cacheKeyFor(messages);
+        const cacheKey = await cacheKeyFor(messages, new URL(request.url).origin);
 
         const stream = createUIMessageStream({
           originalMessages: messages,
@@ -147,7 +147,7 @@ export const Route = createFileRoute("/api/chat")({
           execute: async ({ writer }) => {
             const cached = await readCache(cacheKey);
             if (cached) {
-              writeWholeText(writer, cached);
+              writeWholeText(writer, cached, "cache");
               return;
             }
 
@@ -160,7 +160,7 @@ export const Route = createFileRoute("/api/chat")({
               if (c.kind === "text") {
                 try {
                   const text = await c.run(toSimpleMessages(system, messages), request.signal);
-                  writeWholeText(writer, text);
+                  writeWholeText(writer, text, c.label);
                   await writeCache(cacheKey, text);
                   console.log(`[chat-api] answered by ${c.label}`);
                   return;
@@ -224,6 +224,7 @@ export const Route = createFileRoute("/api/chat")({
                 if (chunk.type === "text-delta") text += chunk.delta;
                 writer.write(chunk);
               }
+              writer.write({ type: "message-metadata", messageMetadata: { provider: c.label } });
               while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
