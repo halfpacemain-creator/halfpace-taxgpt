@@ -34,6 +34,14 @@ export default defineConfig({
             observability: { enabled: true },
             // Cloudflare Workers AI: last free fallback when Gemini (and Groq) are unavailable.
             ai: { binding: "AI" },
+            // Daily usage totals for the private /usage page (no personal data).
+            d1_databases: [
+              {
+                binding: "USAGE_DB",
+                database_name: "taxgpt-usage",
+                database_id: "56da30aa-7f5b-4535-8c6f-b8c68d7894dd",
+              },
+            ],
           },
         },
       },
