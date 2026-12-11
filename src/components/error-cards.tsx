@@ -4,9 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { ErrorKind } from "@/lib/error-messages";
 import { buildWhatsAppUrl, openWhatsAppInNewTab } from "@/lib/whatsapp";
 
-const WHATSAPP_URL = buildWhatsAppUrl();
-
-export function QuotaLimitCard({ onDismiss }: { onDismiss?: () => void }) {
+export function QuotaLimitCard({ onDismiss, question = "" }: { onDismiss?: () => void; question?: string }) {
   return (
     <div className="mt-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.06] to-[#14B8A6]/[0.06] p-5 shadow-sm">
       <h3 className="text-base font-semibold text-foreground">
@@ -16,8 +14,8 @@ export function QuotaLimitCard({ onDismiss }: { onDismiss?: () => void }) {
         <p>Thank you for using HalfPace<sup className="reg-mark" aria-hidden>®</sup> TaxGPT.</p>
         <p>We've reached today's free AI usage limit for this service.</p>
         <p>
-          Please try again later, or continue your query with our expert team on
-          WhatsApp.
+          Please try again later, or send your question straight to our expert team on
+          WhatsApp{question ? " — it's already filled in for you" : ""}.
         </p>
         <p>
           WhatsApp:{" "}
@@ -31,12 +29,12 @@ export function QuotaLimitCard({ onDismiss }: { onDismiss?: () => void }) {
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <a
-          href={WHATSAPP_URL}
+          href={buildWhatsAppUrl(question)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(event) => {
             event.preventDefault();
-            openWhatsAppInNewTab();
+            openWhatsAppInNewTab(question);
           }}
           className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-sm font-medium text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-[#1ebe5b] hover:shadow-md"
         >
@@ -56,9 +54,11 @@ export function QuotaLimitCard({ onDismiss }: { onDismiss?: () => void }) {
 export function GenericErrorCard({
   onRetry,
   onDismiss,
+  question = "",
 }: {
   onRetry?: () => void;
   onDismiss?: () => void;
+  question?: string;
 }) {
   return (
     <div className="mt-3 rounded-2xl border border-border bg-card p-5 shadow-sm">
@@ -77,12 +77,12 @@ export function GenericErrorCard({
           </Button>
         )}
         <a
-          href={WHATSAPP_URL}
+          href={buildWhatsAppUrl(question)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(event) => {
             event.preventDefault();
-            openWhatsAppInNewTab();
+            openWhatsAppInNewTab(question);
           }}
           className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-sm font-medium text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-[#1ebe5b]"
         >
@@ -103,13 +103,15 @@ export function ChatErrorDisplay({
   kind,
   onRetry,
   onDismiss,
+  question = "",
 }: {
   kind: ErrorKind;
   onRetry?: () => void;
   onDismiss?: () => void;
+  question?: string;
 }) {
   if (kind === "quota" || kind === "rate_limit") {
-    return <QuotaLimitCard onDismiss={onDismiss} />;
+    return <QuotaLimitCard onDismiss={onDismiss} question={question} />;
   }
-  return <GenericErrorCard onRetry={onRetry} onDismiss={onDismiss} />;
+  return <GenericErrorCard onRetry={onRetry} onDismiss={onDismiss} question={question} />;
 }

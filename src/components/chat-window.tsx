@@ -222,7 +222,7 @@ export function ChatWindow({
                         <BrandMark className="mt-0.5 h-8 w-8 shrink-0 ring-1 ring-black/5" />
                         <div className="min-w-0 flex-1" dir={rtl ? "rtl" : "ltr"}>
                           {text ? (
-                            <Markdown>{text}</Markdown>
+                            <Markdown question={prevUserText}>{text}</Markdown>
                           ) : (
                             <ThinkingIndicator />
                           )}
@@ -361,6 +361,10 @@ export function ChatWindow({
           {errorKind && (
             <ChatErrorDisplay
               kind={errorKind}
+              question={(() => {
+                const u = [...messages].reverse().find((x) => x.role === "user");
+                return u ? getMessageText(u) : "";
+              })()}
               onRetry={() => {
                 setErrorKind(null);
                 void regenerate();

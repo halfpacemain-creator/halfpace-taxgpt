@@ -52,6 +52,7 @@ export function WhatsAppHelpCard({
       </p>
       <p className="mt-2 text-xs text-muted-foreground">
         WhatsApp: <span className="font-medium text-foreground">{WHATSAPP_DISPLAY}</span>
+        {userQuery ? " · your question is filled in for you" : ""}
       </p>
       <a
         href={url}

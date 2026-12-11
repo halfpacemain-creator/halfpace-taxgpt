@@ -3,7 +3,7 @@ import remarkGfm from "remark-gfm";
 
 import { buildWhatsAppUrl, openWhatsAppInNewTab } from "@/lib/whatsapp";
 
-export function Markdown({ children }: { children: string }) {
+export function Markdown({ children, question = "" }: { children: string; question?: string }) {
   return (
     <div className="prose prose-neutral dark:prose-invert max-w-none break-words prose-p:leading-7 prose-p:my-3 prose-li:my-1 prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-xl prose-h2:text-lg prose-h3:text-base prose-h2:mt-6 prose-h3:mt-5 prose-pre:bg-muted prose-pre:text-foreground prose-pre:rounded-xl prose-pre:p-3 prose-pre:overflow-x-auto prose-code:before:hidden prose-code:after:hidden prose-table:text-sm prose-strong:text-foreground">
       <ReactMarkdown
@@ -68,7 +68,7 @@ export function Markdown({ children }: { children: string }) {
             const isWhatsAppHref =
               lowerHref.includes("wa.me") ||
               lowerHref.includes("whatsapp.com");
-            const safeHref = isWhatsAppHref ? buildWhatsAppUrl() : href;
+            const safeHref = isWhatsAppHref ? buildWhatsAppUrl(question) : href;
             return (
               <a
                 href={safeHref}
@@ -78,7 +78,7 @@ export function Markdown({ children }: { children: string }) {
                   isWhatsAppHref
                     ? (event) => {
                         event.preventDefault();
-                        openWhatsAppInNewTab();
+                        openWhatsAppInNewTab(question);
                       }
                     : undefined
                 }

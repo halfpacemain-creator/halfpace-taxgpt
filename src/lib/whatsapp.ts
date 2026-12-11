@@ -4,22 +4,30 @@
 export const WHATSAPP_NUMBER = "919987600927";
 export const WHATSAPP_DISPLAY = "+91 99876 00927";
 
-export function buildWhatsAppMessage(userQuery: string, aiResponse: string): string {
-  const q = (userQuery || "").trim() || "(not provided)";
-  const a = (aiResponse || "").trim() || "(not provided)";
-  return `Hello HalfPace Team,
+const MAX_QUESTION = 700;
 
-I was using HalfPace TaxGPT and need further assistance.
+/**
+ * The WhatsApp message a visitor sends to the team. Kept short so it opens
+ * reliably on phones: the visitor's own question (not the long AI answer),
+ * plus name / area lines so the team can reply without asking again.
+ * `aiResponse` is accepted for older callers but deliberately not included.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function buildWhatsAppMessage(userQuery: string, aiResponse = ""): string {
+  let q = (userQuery || "").replace(/\s+/g, " ").trim();
+  if (q.length > MAX_QUESTION) q = `${q.slice(0, MAX_QUESTION - 1)}…`;
+  if (!q) {
+    return `Hello HalfPace team, I found you through HalfPace TaxGPT and would like help with a tax / compliance matter.
 
-My Question:
-${q}
+Name:
+Area / city:`;
+  }
+  return `Hello HalfPace team, I was using HalfPace TaxGPT and would like your help with this:
 
-AI Response:
-${a}
+"${q}"
 
-Please help me understand this further.
-
-Thank you.`;
+Name:
+Area / city:`;
 }
 
 function encodedMessage(userQuery = "", aiResponse = ""): string {
