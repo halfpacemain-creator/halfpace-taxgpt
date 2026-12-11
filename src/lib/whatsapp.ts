@@ -39,8 +39,29 @@ export function buildWhatsAppUrl(userQuery = "", aiResponse = ""): string {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodedMessage(userQuery, aiResponse)}`;
 }
 
-export function openWhatsAppInNewTab(userQuery = "", aiResponse = ""): void {
+export type WhatsAppSource = "card" | "error" | "answer" | "floating" | "about" | "contact" | "other";
+
+/** Counts the tap for the private usage page. Sends no question text. */
+function countTap(source: WhatsAppSource) {
+  try {
+    const body = JSON.stringify({ type: "whatsapp", source });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon("/api/event", new Blob([body], { type: "application/json" }));
+    } else {
+      void fetch("/api/event", { method: "POST", body, keepalive: true, headers: { "content-type": "application/json" } });
+    }
+  } catch {
+    // counting must never block WhatsApp
+  }
+}
+
+export function openWhatsAppInNewTab(
+  userQuery = "",
+  aiResponse = "",
+  source: WhatsAppSource = "other",
+): void {
   if (typeof window === "undefined") return;
+  countTap(source);
   const url = buildWhatsAppUrl(userQuery, aiResponse);
 
   const openFrom = (sourceWindow: Window): boolean => {

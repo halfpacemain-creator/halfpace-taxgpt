@@ -199,7 +199,7 @@ function About() {
                 </a>
                 <button
                   type="button"
-                  onClick={() => openWhatsAppInNewTab("", "")}
+                  onClick={() => openWhatsAppInNewTab("", "", "about")}
                   className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1ebe5b] hover:shadow-md"
                 >
                   <MessageCircle className="h-4 w-4" fill="currentColor" strokeWidth={0} />

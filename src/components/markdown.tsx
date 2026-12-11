@@ -78,7 +78,7 @@ export function Markdown({ children, question = "" }: { children: string; questi
                   isWhatsAppHref
                     ? (event) => {
                         event.preventDefault();
-                        openWhatsAppInNewTab(question);
+                        openWhatsAppInNewTab(question, "", "answer");
                       }
                     : undefined
                 }

@@ -47,7 +47,7 @@ export function FloatingAction() {
             onClick={(event) => {
               event.preventDefault();
               setOpen(false);
-              openWhatsAppInNewTab();
+              openWhatsAppInNewTab("", "", "floating");
             }}
             className="flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-sm font-medium text-white shadow-lg"
           >

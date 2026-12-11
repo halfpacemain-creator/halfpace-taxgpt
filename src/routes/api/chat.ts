@@ -13,6 +13,7 @@ import { AI_CONFIG } from "@/lib/ai-config";
 import { buildCandidates, type SimpleMessage } from "@/lib/ai-providers.server";
 import { classifyProviderError, sentinelFor, type ErrorKind } from "@/lib/error-messages";
 import { buildSystemPrompt } from "@/lib/system-prompt";
+import { countUsage } from "@/lib/usage.server";
 
 type ChatRequestBody = { messages?: unknown };
 
@@ -163,10 +164,13 @@ export const Route = createFileRoute("/api/chat")({
             const flush = () => {
               if (debug) writer.write({ type: "message-metadata", messageMetadata: { debug: dbg } });
             };
+            // Daily totals for the private /usage page (skipped for debug requests).
+            const count = (...m: string[]) => (debug ? Promise.resolve() : countUsage(...m));
             const cached = await readCache(cacheKey);
             dbg.push(cached ? "cache:hit" : `cache:miss key=${cacheKey ? "yes" : "no"} caches=${edgeCache() ? "yes" : "no"}`);
             if (cached) {
               writeWholeText(writer, cached, "cache");
+              await count("question", "answered:cache");
               flush();
               return;
             }
@@ -182,6 +186,7 @@ export const Route = createFileRoute("/api/chat")({
                   const text = await c.run(toSimpleMessages(system, messages), request.signal);
                   writeWholeText(writer, text, c.label);
                   dbg.push(await writeCache(cacheKey, text));
+                  await count("question", `answered:${c.label}`);
                   console.log(`[chat-api] answered by ${c.label}`);
                   flush();
                   return;
@@ -265,12 +270,14 @@ export const Route = createFileRoute("/api/chat")({
                 writer.write(value);
               }
               if (!midStreamError) dbg.push(await writeCache(cacheKey, text));
+              await count("question", `answered:${c.label}`, ...(midStreamError ? ["cut_off"] : []));
               console.log(`[chat-api] answered by ${c.label}`);
               flush();
               return;
             }
 
             // Every free service failed.
+            await count("question", `all_failed:${lastKind}`);
             flush();
             writer.write({ type: "error", errorText: sentinelFor(lastKind) });
           },

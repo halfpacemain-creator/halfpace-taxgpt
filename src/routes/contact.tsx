@@ -114,7 +114,7 @@ function Contact() {
                 </a>
                 <button
                   type="button"
-                  onClick={() => openWhatsAppInNewTab("", "")}
+                  onClick={() => openWhatsAppInNewTab("", "", "contact")}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-sm font-medium text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1ebe5b] hover:shadow-md"
                 >
                   <MessageCircle className="h-4 w-4" fill="currentColor" strokeWidth={0} /> WhatsApp
