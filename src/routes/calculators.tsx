@@ -1,7 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Calculator } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Calculator, ExternalLink } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
+import { AskButton } from "@/components/ask-button";
 import { PublicFooter } from "@/components/public-footer";
 
 export const Route = createFileRoute("/calculators")({
@@ -11,20 +12,33 @@ export const Route = createFileRoute("/calculators")({
       {
         name: "description",
         content:
-          "Coming soon: Income Tax, GST, HRA and TDS calculators for India.",
+          "Free Indian tax calculators: income tax old vs new regime, GST, HRA, TDS, salary take-home and capital gains.",
       },
     ],
   }),
   component: Calculators,
 });
 
-const PLANNED = [
-  "Income Tax Calculator (Old vs New regime)",
-  "GST Calculator",
-  "HRA Exemption Calculator",
-  "TDS Calculator",
-  "Salary Take-home Calculator",
-  "Capital Gains Calculator",
+/** Ready-made calculators on halfpace.in (kept up to date with the current slabs and GST rates). */
+const TOOLS = [
+  {
+    name: "Income Tax Calculator",
+    desc: "Old vs new regime for this tax year, with standard deduction, ₹12 lakh rebate and cess.",
+    href: "https://halfpace.in/income-tax-calculator/",
+  },
+  {
+    name: "GST Calculator",
+    desc: "Add or remove GST at 5%, 18%, 40% or any rate, with the CGST / SGST or IGST split.",
+    href: "https://halfpace.in/gst-calculator/",
+  },
+];
+
+/** Worked out step by step in the chat. */
+const IN_CHAT = [
+  { name: "HRA Exemption", q: "Help me calculate my HRA exemption. Ask me for the figures you need." },
+  { name: "TDS", q: "Help me work out the TDS on a payment and which section applies. Ask me for the details you need." },
+  { name: "Salary Take-home", q: "Help me work out my monthly take-home salary under the new regime. Ask me for my CTC and salary structure." },
+  { name: "Capital Gains", q: "Help me calculate capital gains tax on a sale. Ask me for the asset, dates and prices you need." },
 ];
 
 function Calculators() {
@@ -40,35 +54,42 @@ function Calculators() {
               <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
                 Tax Calculators
               </h1>
-              <p className="text-sm text-muted-foreground">Coming soon</p>
+              <p className="text-sm text-muted-foreground">Free, using the current rates</p>
             </div>
           </div>
 
-          <p className="mt-6 text-muted-foreground">
-            We're building a suite of accurate Indian tax calculators. In the
-            meantime, you can ask HalfPace® TaxGPT to walk you through any of
-            these calculations conversationally.
-          </p>
-
-          <ul className="mt-6 grid gap-2 sm:grid-cols-2">
-            {PLANNED.map((p) => (
-              <li
-                key={p}
-                className="rounded-xl border border-border bg-card px-4 py-3 text-sm"
+          <div className="mt-8 grid gap-3 sm:grid-cols-2">
+            {TOOLS.map((t) => (
+              <a
+                key={t.name}
+                href={t.href}
+                target="_blank"
+                rel="noreferrer"
+                className="group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary"
               >
-                {p}
+                <span className="flex items-center justify-between font-semibold">
+                  {t.name}
+                  <ExternalLink className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                </span>
+                <span className="mt-1.5 block text-sm text-muted-foreground">{t.desc}</span>
+              </a>
+            ))}
+          </div>
+
+          <h2 className="mt-10 text-lg font-semibold">Calculate in the chat</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Start a chat with the calculation already set up, then add your figures.
+          </p>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+            {IN_CHAT.map((c) => (
+              <li key={c.name} className="rounded-xl border border-border bg-card px-4 py-3">
+                <span className="block text-sm font-medium">{c.name}</span>
+                <AskButton question={c.q} className="mt-1">
+                  Calculate in chat
+                </AskButton>
               </li>
             ))}
           </ul>
-
-          <div className="mt-8">
-            <Link
-              to="/"
-              className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Ask the AI instead
-            </Link>
-          </div>
         </section>
         <PublicFooter />
       </div>

@@ -1,8 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Newspaper } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { CalendarClock, Newspaper } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
+import { AskButton } from "@/components/ask-button";
 import { PublicFooter } from "@/components/public-footer";
+import { UPCOMING, UPDATES, UPDATES_REVIEWED } from "@/lib/tax-updates";
 
 export const Route = createFileRoute("/updates")({
   head: () => ({
@@ -11,7 +13,7 @@ export const Route = createFileRoute("/updates")({
       {
         name: "description",
         content:
-          "Latest updates from CBDT, GSTN, MCA and the Government of India on tax and compliance.",
+          "Recent income tax, TDS and GST changes in India: Income-tax Act 2025, Budget 2026, GST 2.0 rates, ITR deadlines and upcoming due dates.",
       },
     ],
   }),
@@ -31,28 +33,50 @@ function Updates() {
               <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
                 Latest Tax Updates
               </h1>
-              <p className="text-sm text-muted-foreground">Coming soon</p>
+              <p className="text-sm text-muted-foreground">Last reviewed {UPDATES_REVIEWED}</p>
             </div>
           </div>
 
-          <p className="mt-6 text-muted-foreground">
-            A curated feed of notifications, circulars and rule changes from
-            CBDT, GSTN, MCA and the Government of India is in the works.
-          </p>
-
-          <p className="mt-4 text-sm text-muted-foreground">
-            For now, ask the assistant about any recent change — for example:
-            <em> "What changed in GST in this year's Budget?"</em>
-          </p>
-
-          <div className="mt-8">
-            <Link
-              to="/"
-              className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Ask HalfPace® TaxGPT
-            </Link>
+          <div className="mt-8 rounded-xl border border-border bg-card p-5">
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <CalendarClock className="h-5 w-5 text-primary" />
+              Coming up
+            </h2>
+            <ul className="mt-3 divide-y divide-border">
+              {UPCOMING.map((u) => (
+                <li key={u.date + u.title} className="flex gap-4 py-2.5 text-sm">
+                  <span className="w-24 shrink-0 font-medium tabular-nums">{u.date}</span>
+                  <span className="flex-1">{u.title}</span>
+                  <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{u.tag}</span>
+                </li>
+              ))}
+            </ul>
           </div>
+
+          <h2 className="mt-10 text-lg font-semibold">Recent changes</h2>
+          <div className="mt-4 space-y-4">
+            {UPDATES.map((u) => (
+              <article key={u.title} className="rounded-xl border border-border bg-card p-5">
+                <p className="text-xs text-muted-foreground">
+                  {u.date} · {u.tag}
+                </p>
+                <h3 className="mt-1 text-base font-semibold">{u.title}</h3>
+                <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+                  {u.points.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+                <AskButton question={u.ask} className="mt-4">
+                  Ask: {u.ask}
+                </AskButton>
+              </article>
+            ))}
+          </div>
+
+          <p className="mt-8 text-xs text-muted-foreground">
+            Summaries for general guidance. Confirm anything important on the official
+            portals (incometax.gov.in, gst.gov.in) or with the HalfPace team.
+          </p>
         </section>
         <PublicFooter />
       </div>
